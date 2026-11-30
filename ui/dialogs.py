@@ -894,6 +894,7 @@ class MasaDuzenleDialog(OrtalanmisDialog):
         self.stack.addWidget(self._zamanlama_sayfasi())          # 4 - ortak: şu andan / açılıştan
         self.stack.addWidget(self._sure_degistir_yer_tutucu())   # 5 - NORMAL masa: başlangıç saati düzelt
         self.stack.addWidget(self._sure_ekle_formu())            # 6 - SÜRELİ masa: süreye ekleme
+        self.stack.addWidget(self._sure_siniri_formu())          # 7 - NORMAL masa: sonradan süre sınırı
 
     # ---------- 0: ana menü ----------
     def _ana_menu(self) -> QWidget:
@@ -924,6 +925,13 @@ class MasaDuzenleDialog(OrtalanmisDialog):
             sure_btn.setAutoDefault(False)
             sure_btn.clicked.connect(lambda: self.stack.setCurrentIndex(5))
             v.addWidget(sure_btn)
+
+            sinir_btn = QPushButton("⏳ Süre Sınırı Ekle")
+            sinir_btn.setObjectName("ghostBtn")
+            sinir_btn.setAutoDefault(False)
+            sinir_btn.clicked.connect(self._sure_siniri_sayfasini_ac)
+            v.addWidget(sinir_btn)
+            self.sure_siniri_btn = sinir_btn
         else:
             sure_ekle_btn = QPushButton("⏱ Süre Ekle")
             sure_ekle_btn.setObjectName("ghostBtn")
@@ -1177,6 +1185,102 @@ class MasaDuzenleDialog(OrtalanmisDialog):
     def _sure_ekle_kaydet(self):
         dk = self._sure_ekle_spin.value()
         self.masa.sure_ekle(dk * 60)
+        self.accept()
+
+    # ---------- 7: Süre Sınırı Ekle - NORMAL açılmış masaya sonradan toplam süre ----------
+    def _oynanan_dk(self) -> int:
+        return int(sum(s.elapsed_seconds() for s in self.masa.segments) // 60) if self.masa.segments else 0
+
+    def _sure_siniri_formu(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.addWidget(QLabel("Süre Sınırı Ekle"))
+        aciklama = QLabel(
+            "Müşteri sonradan \"1 saat olacaktı\" derse TOPLAM süreyi seçin (oynanan süre dahil). "
+            "Başlangıç saati ve o ana kadarki ücret değişmez. Süre dolunca süreli masalardaki gibi "
+            "uyarı verilir ve masa Ödeme Bekleniyor'a geçer."
+        )
+        aciklama.setWordWrap(True)
+        aciklama.setStyleSheet("color:#8b93a7; font-size:11px;")
+        v.addWidget(aciklama)
+
+        self._oynanan_lbl = QLabel()
+        self._oynanan_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._oynanan_lbl.setStyleSheet(f"font-size:13px; font-weight:700; color:{RENK['text_muted']};")
+        v.addWidget(self._oynanan_lbl)
+
+        dk_row = QHBoxLayout()
+        dk_row.addWidget(QLabel("Toplam Süre (dk):"))
+        self._sinir_spin = SessizSpinBox()
+        self._sinir_spin.setRange(1, 999)
+        self._sinir_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._sinir_spin.setFixedWidth(100)
+        dk_row.addWidget(self._sinir_spin)
+        v.addLayout(dk_row)
+
+        hizli_row = QHBoxLayout()
+        hizli_row.setSpacing(6)
+        self._sinir_hizli: dict[int, QPushButton] = {}
+        for dk in (30, 60, 90, 120):
+            hb = QPushButton(f"{dk} DK")
+            hb.setObjectName("secenekBtn")
+            hb.setCheckable(True)
+            hb.setAutoDefault(False)
+            # oynanan süreden kısa olanlar pasif - soluk görünsün
+            hb.setStyleSheet("QPushButton:disabled { color:#B8BCC6; background-color:#F4F5F8; border-color:#E6E8EE; }")
+            hb.clicked.connect(lambda checked, d=dk: self._sinir_spin.setValue(d))
+            hizli_row.addWidget(hb)
+            self._sinir_hizli[dk] = hb
+        v.addLayout(hizli_row)
+
+        self._sinir_kalan_lbl = QLabel()
+        self._sinir_kalan_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._sinir_kalan_lbl.setStyleSheet(f"font-size:15px; font-weight:800; color:{RENK['accent']};")
+        v.addWidget(self._sinir_kalan_lbl)
+        self._sinir_spin.valueChanged.connect(self._sinir_bilgisini_guncelle)
+
+        kaydet = QPushButton("Süre Sınırını Ekle")
+        kaydet.setObjectName("primaryBtn")
+        kaydet.setDefault(True)
+        kaydet.setAutoDefault(True)
+        kaydet.clicked.connect(self._sure_siniri_kaydet)
+        v.addWidget(kaydet)
+
+        geri = QPushButton("← Geri")
+        geri.setObjectName("ghostBtn")
+        geri.setAutoDefault(False)
+        geri.clicked.connect(lambda: self.stack.setCurrentIndex(0))
+        v.addWidget(geri)
+        return w
+
+    def _sure_siniri_sayfasini_ac(self):
+        """Sayfa her açılışta o anki oynanan süreye göre hazırlanır: oynanan süreden kısa
+        hazır butonlar pasif, varsayılan = oynanandan büyük ilk hazır süre."""
+        oynanan = self._oynanan_dk()
+        self._oynanan_lbl.setText(f"Şu ana kadar oynanan: {oynanan} dk")
+        for d, hb in self._sinir_hizli.items():
+            hb.setEnabled(d > oynanan)
+        varsayilan = next((d for d in sorted(self._sinir_hizli) if d > oynanan), oynanan + 30)
+        self._sinir_spin.setValue(varsayilan)
+        self._sinir_bilgisini_guncelle()
+        self.stack.setCurrentIndex(7)
+
+    def _sinir_bilgisini_guncelle(self, *_):
+        deger = self._sinir_spin.value()
+        for d, hb in self._sinir_hizli.items():
+            hb.setChecked(d == deger)
+        kalan = deger - self._oynanan_dk()
+        if kalan > 0:
+            self._sinir_kalan_lbl.setText(f"Kalan: {kalan} dk daha oynayacak")
+        else:
+            self._sinir_kalan_lbl.setText("Bu süre zaten oynanmış - daha uzun bir süre seçin")
+
+    def _sure_siniri_kaydet(self):
+        dk = self._sinir_spin.value()
+        if not self.masa.sure_siniri_ekle(dk * 60):
+            uyar(self, "Süre Sınırı",
+                 f"Masa zaten {self._oynanan_dk()} dk oynamış. Oynanan süreden daha uzun bir toplam süre seçin.")
+            return
         self.accept()
 
 
