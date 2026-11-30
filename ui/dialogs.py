@@ -1195,14 +1195,6 @@ class MasaDuzenleDialog(OrtalanmisDialog):
         w = QWidget()
         v = QVBoxLayout(w)
         v.addWidget(QLabel("Süre Sınırı Ekle"))
-        aciklama = QLabel(
-            "Müşteri sonradan \"1 saat olacaktı\" derse TOPLAM süreyi seçin (oynanan süre dahil). "
-            "Başlangıç saati ve o ana kadarki ücret değişmez. Süre dolunca süreli masalardaki gibi "
-            "uyarı verilir ve masa Ödeme Bekleniyor'a geçer."
-        )
-        aciklama.setWordWrap(True)
-        aciklama.setStyleSheet("color:#8b93a7; font-size:11px;")
-        v.addWidget(aciklama)
 
         self._oynanan_lbl = QLabel()
         self._oynanan_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
