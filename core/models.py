@@ -268,6 +268,27 @@ class Masa:
             )
         )
 
+    def sure_siniri_ekle(self, toplam_saniye: float) -> bool:
+        """Masa Düzenle > 'Süre Sınırı Ekle': NORMAL (süresiz) açılmış masaya sonradan TOPLAM
+        süre sınırı koyar. Örn. 40 dk oynamış masaya 60 dk seçilirse 20 dk daha oynar; dolunca
+        'Süre ile Aç' masalarındaki gibi uyarı verir ve Ödeme Bekleniyor'a geçer.
+        Başlangıç saati, segmentler ve o ana kadarki ücret DEĞİŞMEZ - masa sadece süreli
+        moda (SURE_ILE) geçer. Seçilen süre zaten oynanmışsa (ya da masa süreliyse) False."""
+        if self.acilis_modu != AcilisModu.NORMAL or not self.segments:
+            return False
+        gecen = sum(s.elapsed_seconds() for s in self.segments)
+        if toplam_saniye <= gecen:
+            return False
+        self.acilis_modu = AcilisModu.SURE_ILE
+        self.hedef_saniye = float(toplam_saniye)
+        self.kol_degisim_gecmisi.append(
+            KolDegisimKaydi(
+                zaman=datetime.now(), eski_tarife="Süre sınırı eklendi",
+                yeni_tarife=f"Toplam {int(toplam_saniye // 60)} dk ({int(gecen // 60)} dk oynanmıştı)"
+            )
+        )
+        return True
+
     def tasi_ve_devret(self, hedef: "Masa", hedef_profil: str, hedef_kol_adi: str, hedef_saatlik_ucret: float):
         """Sürükle-bırak ile masa taşıma: BU masadaki (self) devam eden oturum
         (harcanan tutar + ürünler + geçmiş) hedef masaya aktarılır, hedef HEDEFİN
